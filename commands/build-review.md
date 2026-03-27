@@ -26,6 +26,8 @@ Maintain these variables throughout execution:
 - `resolved_issues`: list of issues fixed across all cycles
 - `stale_issues`: issues that have recurred across consecutive reviews without resolution (used for stuck detection — see Step 3)
 - `issue_history`: map of issue description → list of cycle numbers it appeared in (starts as empty map; enables precise "3 consecutive cycle numbers" detection)
+- `branch_name`: the `build-review/<slug>` branch created in Step 0 (empty string if no git repo)
+- `previous_branch`: the branch that was active before Step 0 created the working branch
 
 ---
 
@@ -57,7 +59,17 @@ Before spawning any subagent, YOU gather context:
    - **Patterns to follow**: [any conventions you noticed]
    ```
 
-4. **Print the context brief** to the user. Then proceed to Phase A.
+4. **Create a working branch.** Before any subagent runs, create and switch to
+   a new branch so that `research.md`, `plan.md`, `progress.md`, and all cycle
+   commits stay isolated from the main branch:
+   ```
+   git checkout -b build-review/<short-slug>
+   ```
+   Derive `<short-slug>` from the request (e.g., `build-review/add-zoom-easing`,
+   `build-review/fix-caption-sync`). Keep it lowercase, kebab-case, under 40 chars.
+   If the repo has no git initialized, skip this step and note it in the cycle summary.
+
+5. **Print the context brief** to the user. Then proceed to Phase A.
    If the user later reports the brief was wrong, incorporate their
    corrections in Phase B (plan refinement) or adjust the builder's
    context in Phase C. Do not attempt to interrupt a running subagent.
@@ -409,7 +421,7 @@ Newly resolved this cycle: [items added to resolved_issues this cycle, or "N/A" 
 
 **Then evaluate:**
 
-1. **If APPROVED**: Print "APPROVED after Cycle N" and stop. List all files that were changed across all cycles. Run a final `git add -A && git commit -m "build-review: final (approved cycle N)"` to checkpoint the approved state. (This commit may be empty if the builder already checkpointed via Rule 17. That is acceptable.) Note: `research.md`, `plan.md`, and `progress.md` remain in the project directory. Remind the user they may want to remove or `.gitignore` these files.
+1. **If APPROVED**: Print "APPROVED after Cycle N" and stop. List all files that were changed across all cycles. Run a final `git add -A && git commit -m "build-review: final (approved cycle N)"` to checkpoint the approved state. (This commit may be empty if the builder already checkpointed via Rule 17. That is acceptable.) Then ask the user: "Merge `build-review/<slug>` into the previous branch now, or keep it on this branch?" If they say merge, run `git checkout <previous-branch> && git merge build-review/<slug>`. Note: `research.md`, `plan.md`, and `progress.md` remain on the working branch. They will not pollute the main branch unless the user merges without cleaning up first — remind them to delete these files before merging if unwanted.
 
 2. **If CHANGES REQUESTED**:
    - Save `previous_open_issues = open_issues` (preserve the old value before overwriting).
